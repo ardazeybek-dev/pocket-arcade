@@ -39,6 +39,9 @@ Open `http://localhost:8080`. URL options:
 
 A Windows build is available through `Builder.BuildWindows`.
 
+The live version is served by GitHub Pages from the `gh-pages` branch: clone that branch,
+copy the contents of `Builds/WebGL` over it, keep the empty `.nojekyll` file, then commit and push.
+
 ## Project layout
 
 ```
