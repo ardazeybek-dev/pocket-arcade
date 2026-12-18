@@ -1,0 +1,49 @@
+# Pocket Arcade
+
+Three small casual games built with Unity 6, playable in the browser (WebGL) and on mobile.
+
+| Game | Genre | What's inside |
+|---|---|---|
+| **Tower Drop** | Timing / stacking | 3D lit blocks, overhang slicing with real physics debris, perfect-drop combo that widens the block |
+| **Sky Hop** | Endless jumper | Moving, crumbling and spring platforms, day → dusk → night sky, squash-and-stretch character |
+| **Ball Sort** | Puzzle | Seeded level generator with a built-in solver (every level is solvable), undo, level progress |
+
+All art is generated procedurally at runtime (shaded spheres, glass tubes, rounded shapes, gradients),
+so the project has no imported textures and the build stays small.
+
+## Run
+
+Requirements: Unity **6000.3.x** with *Web Build Support*.
+
+```bash
+# build the WebGL player into Builds/WebGL
+Unity -batchmode -quit -projectPath . -executeMethod Builder.BuildWebGL -logFile build.log
+
+# serve it locally
+cd Builds/WebGL && python -m http.server 8080
+```
+
+Open `http://localhost:8080`. URL options:
+
+- `?game=tower` / `?game=hop` / `?game=sort` opens a game directly
+- `&demo=1` lets a bot play (used for recording gameplay videos)
+
+A Windows build is available through `Builder.BuildWindows`.
+
+## Project layout
+
+```
+Assets/
+  Editor/Builder.cs          scene setup + command-line builds
+  Scripts/GameHost.cs        entry point, camera, menu/game switching, URL options
+  Scripts/MenuScreen.cs      game picker
+  Scripts/Common/            procedural sprites (Gfx), UI helpers (Ui), particles + tweens (Fx)
+  Scripts/Games/             TowerGame, HopGame, SortGame
+  WebGLTemplates/Arcade/     portrait 9:16 HTML template with loading bar
+```
+
+## Controls
+
+- **Tower Drop**: tap / click / space to drop the block
+- **Sky Hop**: hold and drag to steer, or arrow keys
+- **Ball Sort**: tap a tube to pick up the top ball, tap another tube to drop it
