@@ -94,7 +94,7 @@ public class MenuScreen : MonoBehaviour
 
         // SKY HOP: ledges floating in the sky on the left
         var hop = Group("hop");
-        HopProp.Make(hop, new Vector3(-2.0f, 0.4f, 0), 1.15f, 100);
+        HopProp.Make(hop, new Vector3(-2.4f, 0.4f, 0), 1.15f, 100);
         WText("SKY HOP", new Vector3(-1.6f, 6.55f, 0), 0.95f, Color.white, Ink, 300, hop, 4);
         WSmall(BestLine("hop"), new Vector3(-1.6f, 5.85f, 0), 0.42f, Ink, 300, hop, 4);
         Hotspot("hop", new Rect(-5.4f, 0.0f, 5.2f, 6.8f), hop);

@@ -176,7 +176,11 @@ public class HopGame : MonoBehaviour
         if (GameHost.Demo)
         {
             float tx = BotTarget();
-            targetVx = Mathf.Clamp((tx - pos.x) * 6f, -11f, 11f);
+            // the screen wraps around, so take the shorter way to the target
+            float period = 2 * halfW + 2 * R, dx = tx - pos.x;
+            if (dx > period / 2) dx -= period;
+            if (dx < -period / 2) dx += period;
+            targetVx = Mathf.Clamp(dx * 6f, -11f, 11f);
         }
         else if (held)
         {
@@ -221,6 +225,7 @@ public class HopGame : MonoBehaviour
                     }
                     pos.y = top + R;
                     vel.y = p.kind == Kind.Spring ? SpringV : JumpV;
+                    botPlat = null;
                     squash = 1f;
                     fx.Burst(new Vector3(pos.x, top, 0), new Color(1, 1, 1, 0.9f), 6, 4f, 0.25f, 40, -4f);
                     if (p.kind == Kind.Spring) SpringBoing(p);
@@ -274,8 +279,36 @@ public class HopGame : MonoBehaviour
         if (pos.y < bottom - 1.5f) GameOver();
     }
 
+    float WrapDist(float dx)
+    {
+        float period = 2 * halfW + 2 * R;
+        dx = Mathf.Repeat(dx + period / 2, period) - period / 2;
+        return Mathf.Abs(dx);
+    }
+
+    Plat botPlat;   // the ledge the demo bot committed to at its last bounce
+
     float BotTarget()
     {
+        if (botPlat != null && (botPlat.broken || !botPlat.t)) botPlat = null;
+        if (botPlat != null && vel.y < 0 && pos.y - R < botPlat.t.localPosition.y + PH / 2 - 0.2f) botPlat = null;   // missed it
+        if (botPlat == null && vel.y > 0)
+        {
+            // pick once per jump: the highest ledge we can still reach, not too far sideways
+            float bestUp = float.MaxValue;
+            foreach (var p in plats)
+            {
+                if (p.broken || p.kind == Kind.Crumble) continue;
+                var pp = p.t.localPosition;
+                float dy = pp.y + PH / 2 - (pos.y - R);
+                float reach = vel.y * vel.y / (2 * G) - 0.4f;
+                if (dy < 0.3f || dy > reach) continue;
+                float sc = -dy + WrapDist(pp.x - pos.x) * 0.6f + (p.kind == Kind.Moving ? 0.8f : 0) - (p.kind == Kind.Spring ? 1.5f : 0);
+                if (sc < bestUp) { bestUp = sc; botPlat = p; }
+            }
+        }
+        if (botPlat != null) return botPlat.t.localPosition.x + (botPlat.kind == Kind.Spring ? 0.45f : 0);
+
         Plat best = null;
         float bestScore = float.MaxValue;
         foreach (var p in plats)
@@ -287,7 +320,7 @@ public class HopGame : MonoBehaviour
             // while rising aim for the next step up, while falling take the closest one below the feet
             bool ok = vel.y > 0 ? dy > 0.3f && dy < 4.2f : dy < 0 && dy > -6f;
             if (!ok) continue;
-            float sc = vel.y > 0 ? dy + Mathf.Abs(pp.x - pos.x) * 0.15f : -dy * 0.5f + Mathf.Abs(pp.x - pos.x) * 0.3f;
+            float sc = vel.y > 0 ? dy + WrapDist(pp.x - pos.x) * 0.15f : -dy * 0.5f + WrapDist(pp.x - pos.x) * 0.3f;
             if (p.kind == Kind.Spring) sc -= 1.5f;
             if (sc < bestScore) { bestScore = sc; best = p; }
         }
