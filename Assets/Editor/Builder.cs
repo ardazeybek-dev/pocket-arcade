@@ -72,6 +72,7 @@ public static class Builder
 
     static void Build(BuildTarget target, string path)
     {
+        ArtImporter.ReimportAll();
         Setup();
         var opts = new BuildPlayerOptions
         {
