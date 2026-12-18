@@ -2,6 +2,8 @@
 
 Three small casual games built with Unity 6, playable in the browser (WebGL) and on mobile.
 
+![Menu, Tower Drop, Sky Hop, Ball Sort and the end-of-round board](media/screens.png)
+
 | Game | Genre | What's inside |
 |---|---|---|
 | **Tower Drop** | Timing / stacking | 3D lit wooden crates, overhang slicing with real physics debris, perfect-drop combo that widens the block |
