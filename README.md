@@ -2,6 +2,8 @@
 
 Three small casual games built with Unity 6, playable in the browser (WebGL) and on mobile.
 
+**Play: https://ardazeybek-dev.github.io/pocket-arcade/**
+
 ![Menu, Tower Drop, Sky Hop, Ball Sort and the end-of-round board](media/screens.png)
 
 | Game | Genre | What's inside |
