@@ -21,8 +21,10 @@ public class HopGame : MonoBehaviour
 
     Camera cam;
     Fx fx;
-    SpriteRenderer backdrop;
-    Transform player, body, pupilL, pupilR, clouds, stars;
+    Transform player, clouds, stars;
+    SpriteRenderer bunny;
+    float bunnyK;
+    readonly List<SpriteRenderer> scenery = new List<SpriteRenderer>();
     readonly List<SpriteRenderer> starList = new List<SpriteRenderer>();
     readonly List<Plat> plats = new List<Plat>();
     Text scoreText, hintText;
@@ -33,15 +35,17 @@ public class HopGame : MonoBehaviour
     bool over;
     float overTime;
 
-    static readonly Color[] SkyTop = { Gfx.Hex("3E9BFF"), Gfx.Hex("FF7E5F"), Gfx.Hex("2A2F6B"), Gfx.Hex("0B1026") };
-    static readonly Color[] SkyBot = { Gfx.Hex("BFE6FF"), Gfx.Hex("FFD08A"), Gfx.Hex("C0637A"), Gfx.Hex("1E2A52") };
+    // flat sky colours (day, dusk, night, deep night) and the tint laid over the hand-drawn scenery
+    static readonly Color[] Sky = { Gfx.Hex("BFE8FB"), Gfx.Hex("FFC49B"), Gfx.Hex("7A5EA8"), Gfx.Hex("1D2350") };
+    static readonly Color[] Tint = { Color.white, Gfx.Hex("FFE0CC"), Gfx.Hex("B9A6D9"), Gfx.Hex("5A6198") };
+    Transform farLayer, midLayer, nearLayer;
 
     void Start()
     {
         cam = GameHost.I.cam;
         fx = GetComponent<Fx>();
         halfW = cam.orthographicSize * cam.aspect;
-        backdrop = GameHost.I.Backdrop(SkyTop[0], SkyBot[0]);
+        cam.backgroundColor = Sky[0];
 
         stars = new GameObject("Stars").transform;
         stars.SetParent(cam.transform, false);
@@ -54,23 +58,22 @@ public class HopGame : MonoBehaviour
             starList.Add(s);
         }
 
+        // Jumper Pack parallax layers: each is a square picture whose hills fill its lower part
+        float side = 2 * halfW + 2.5f;
+        farLayer = Layer("Clouds band", "bg_layer2", -960, -4.6f, side);
+        midLayer = Layer("Far hills", "bg_layer3", -955, -6.0f, side);
+        nearLayer = Layer("Near hills", "bg_layer4", -950, -7.2f, side);
+
         clouds = new GameObject("Clouds").transform;
         clouds.SetParent(transform, false);
-        for (int i = 0; i < 7; i++) MakeCloud(new Vector3(Random.Range(-halfW, halfW), -8 + i * 5f, 0));
+        for (int i = 0; i < 7; i++) MakeCloud(new Vector3(Random.Range(-halfW, halfW), -6 + i * 5f, 0));
 
+        // the bunny's feet sit at the bottom of the collision circle
         player = new GameObject("Player").transform;
         player.SetParent(transform, false);
-        body = Gfx.SR("body", player, Gfx.Ball(Gfx.Hex("FF8A3D")), Color.white, 50, Vector3.zero).transform;
-        body.localScale = Vector3.one * (2 * R / 1.28f) * 1.08f;
-        var eyes = new GameObject("eyes").transform;
-        eyes.SetParent(player, false);
-        Gfx.SR("eyeL", eyes, Gfx.Circle(), Color.white, 51, new Vector3(-0.17f, 0.12f, 0)).transform.localScale = Vector3.one * 0.25f;
-        Gfx.SR("eyeR", eyes, Gfx.Circle(), Color.white, 51, new Vector3(0.17f, 0.12f, 0)).transform.localScale = Vector3.one * 0.25f;
-        pupilL = Gfx.SR("pL", eyes, Gfx.Circle(), Gfx.Hex("2b1f18"), 52, new Vector3(-0.17f, 0.12f, 0)).transform;
-        pupilR = Gfx.SR("pR", eyes, Gfx.Circle(), Gfx.Hex("2b1f18"), 52, new Vector3(0.17f, 0.12f, 0)).transform;
-        pupilL.localScale = pupilR.localScale = Vector3.one * 0.12f;
-        Gfx.SR("cheek", eyes, Gfx.Glow(64), new Color(1, 0.35f, 0.35f, 0.5f), 51, new Vector3(-0.3f, -0.08f, 0)).transform.localScale = Vector3.one * 0.35f;
-        Gfx.SR("cheek", eyes, Gfx.Glow(64), new Color(1, 0.35f, 0.35f, 0.5f), 51, new Vector3(0.3f, -0.08f, 0)).transform.localScale = Vector3.one * 0.35f;
+        bunny = Gfx.SR("bunny", player, Art.Pivot("bunny1_jump", new Vector2(0.5f, 0)), Color.white, 50, new Vector3(0, -R, 0));
+        bunnyK = 1.35f / 2.01f;   // bunny1_stand is 201 px tall; all poses share one scale
+        bunny.transform.localScale = Vector3.one * bunnyK;
 
         // first platform sits right under the player
         AddPlat(0, -6f, Kind.Normal);
@@ -82,10 +85,10 @@ public class HopGame : MonoBehaviour
 
         var canvas = Ui.MakeCanvas(transform).transform;
         GameHost.I.BackButton(canvas);
-        scoreText = Ui.Label(canvas, "0", 120, new Vector2(0.5f, 1), new Vector2(0, -110), Color.white);
-        Ui.Label(canvas, "BEST " + GameHost.Best("hop"), 40, new Vector2(1, 1), new Vector2(-200, -95),
-            new Color(1, 1, 1, 0.9f), TextAnchor.MiddleRight, 300);
-        hintText = Ui.Label(canvas, "HOLD AND DRAG TO STEER", 46, new Vector2(0.5f, 0), new Vector2(0, 200), Color.white);
+        scoreText = Ui.Title(canvas, "0", 130, new Vector2(0.5f, 1), new Vector2(0, -115), Color.white, Ui.Ink);
+        Ui.Title(canvas, "BEST " + GameHost.Best("hop"), 46, new Vector2(1, 1), new Vector2(-190, -100),
+            Ui.Cream, Ui.Ink, TextAnchor.MiddleRight, 300);
+        hintText = Ui.Title(canvas, "HOLD AND DRAG TO STEER", 50, new Vector2(0.5f, 0), new Vector2(0, 200), Color.white, Ui.Ink);
     }
 
     void MakeCloud(Vector3 p)
@@ -93,48 +96,39 @@ public class HopGame : MonoBehaviour
         var c = new GameObject("cloud").transform;
         c.SetParent(clouds, false);
         c.localPosition = p;
-        float s = Random.Range(0.8f, 1.5f);
-        float a = 1f;
-        int order = -800;
-        Gfx.SR("c", c, Gfx.Circle(), new Color(1, 1, 1, a), order, new Vector3(0, 0, 0)).transform.localScale = Vector3.one * 1.6f * s;
-        Gfx.SR("c", c, Gfx.Circle(), new Color(1, 1, 1, a), order, new Vector3(-0.9f * s, -0.25f * s, 0)).transform.localScale = Vector3.one * 1.1f * s;
-        Gfx.SR("c", c, Gfx.Circle(), new Color(1, 1, 1, a), order, new Vector3(0.95f * s, -0.3f * s, 0)).transform.localScale = Vector3.one * 1.0f * s;
-        Gfx.Box("c", c, Gfx.Rounded(30), new Color(1, 1, 1, a), order, new Vector3(0, -0.55f * s, 0), new Vector2(3.0f * s, 0.7f * s));
+        float s = Random.Range(1.6f, 2.6f);
+        var sr = Art.Put("c", c, Art.S("cloud" + new[] { 1, 2, 3, 5 }[Random.Range(0, 4)]), -800, Vector3.zero, s);
+        if (Random.value < 0.5f) sr.flipX = true;
     }
 
-    Color KindColor(Kind k)
+    Transform Layer(string n, string sprite, int order, float y, float side)
     {
-        switch (k)
-        {
-            case Kind.Moving: return Gfx.Hex("4DA3FF");
-            case Kind.Crumble: return Gfx.Hex("C48A5A");
-            default: return Gfx.Hex("5BC36B");
-        }
+        var t = new GameObject(n).transform;
+        t.SetParent(transform, false);
+        var sr = Gfx.Quad("img", t, Art.S(sprite), Color.white, order, new Vector3(0, y, 0), new Vector2(side, side));
+        scenery.Add(sr);
+        return t;
     }
+
+    static string PlatSprite(Kind k) => k == Kind.Moving ? "ground_wood" : k == Kind.Crumble ? "ground_stone_broken" : "ground_grass";
 
     void AddPlat(float x, float y, Kind kind)
     {
         var t = new GameObject("plat").transform;
         t.SetParent(transform, false);
         t.localPosition = new Vector3(x, y, 0);
-        Color c = KindColor(kind);
-        Gfx.Box("shadow", t, Gfx.SoftRounded(14, 12), new Color(0, 0, 0, 0.16f), 9, new Vector3(0.08f, -0.22f, 0), new Vector2(PW + 0.3f, PH + 0.3f));
-        Gfx.Box("side", t, Gfx.Rounded(14), c * 0.72f, 10, new Vector3(0, -0.08f, 0), new Vector2(PW, PH));
-        Gfx.Box("top", t, Gfx.Rounded(14), c, 11, new Vector3(0, 0.02f, 0), new Vector2(PW, PH - 0.06f));
-        Gfx.Box("shine", t, Gfx.Rounded(6), new Color(1, 1, 1, 0.35f), 12, new Vector3(-0.15f, 0.1f, 0), new Vector2(PW - 0.6f, 0.08f));
+        // Jumper Pack ledge (380 x 94 px): its walkable top edge lines up with PH / 2
+        float h = PW * 94f / 380f;
+        Gfx.Quad("ledge", t, Art.S(PlatSprite(kind)), Color.white, 11, new Vector3(0, PH / 2 - h / 2 + 0.02f, 0), new Vector2(PW, h));
         var p = new Plat { t = t, kind = kind };
-        if (kind == Kind.Crumble)
-        {
-            Gfx.Box("crack", t, Gfx.Rounded(4), c * 0.55f, 12, new Vector3(0.1f, 0, 0), new Vector2(0.06f, PH - 0.1f)).transform.localRotation = Quaternion.Euler(0, 0, 20);
-        }
         if (kind == Kind.Moving) p.vx = Random.Range(1.6f, 2.8f) * (Random.value < 0.5f ? -1 : 1);
         if (kind == Kind.Spring)
         {
             var s = new GameObject("spring").transform;
             s.SetParent(t, false);
-            s.localPosition = new Vector3(0.45f, PH / 2, 0);
-            Gfx.Box("coil", s, Gfx.Rounded(6), Gfx.Hex("9AA4AE"), 13, new Vector3(0, 0.15f, 0), new Vector2(0.22f, 0.3f));
-            Gfx.Box("cap", s, Gfx.Rounded(8), Gfx.Hex("FF4D5E"), 14, new Vector3(0, 0.32f, 0), new Vector2(0.55f, 0.14f));
+            s.localPosition = new Vector3(0.45f, PH / 2 - 0.03f, 0);
+            var sr = Gfx.SR("coil", s, Art.Pivot("spring", new Vector2(0.5f, 0)), Color.white, 13, Vector3.zero);
+            sr.transform.localScale = Vector3.one * 0.58f;
             p.spring = s;
         }
         plats.Add(p);
@@ -238,11 +232,12 @@ public class HopGame : MonoBehaviour
         // --- visuals ---
         player.localPosition = pos;
         squash = Mathf.MoveTowards(squash, 0, dt * 5f);
-        float stretch = Mathf.Clamp(vel.y / 70f, -0.12f, 0.18f) - squash * 0.28f;
-        player.localScale = new Vector3(1 - stretch * 0.8f, 1 + stretch, 1);
-        Vector3 look = new Vector3(Mathf.Clamp(vel.x / 25f, -0.06f, 0.06f), Mathf.Clamp(vel.y / 200f, -0.05f, 0.05f), 0);
-        pupilL.localPosition = new Vector3(-0.17f, 0.12f, 0) + look;
-        pupilR.localPosition = new Vector3(0.17f, 0.12f, 0) + look;
+        // pose: crouched right after a bounce, stretched while rising, standing while falling
+        string pose = squash > 0.55f ? "bunny1_ready" : vel.y > 2f ? "bunny1_jump" : "bunny1_stand";
+        bunny.sprite = Art.Pivot(pose, new Vector2(0.5f, 0));
+        if (Mathf.Abs(vel.x) > 0.6f) bunny.flipX = vel.x < 0;
+        float stretch = Mathf.Clamp(vel.y / 90f, -0.06f, 0.1f) - squash * 0.12f;
+        bunny.transform.localScale = new Vector3(bunnyK * (1 - stretch * 0.8f), bunnyK * (1 + stretch), 1);
 
         maxY = Mathf.Max(maxY, pos.y + 6f);
         int s = Mathf.FloorToInt(maxY * 10f / 3f);
@@ -252,6 +247,9 @@ public class HopGame : MonoBehaviour
         camY = Mathf.Lerp(camY, targetCam, 1 - Mathf.Exp(-8f * dt));
         cam.transform.position = new Vector3(0, camY, -10) + fx.ShakeOffset;
         clouds.localPosition = new Vector3(0, camY * 0.55f, 0);
+        farLayer.localPosition = new Vector3(0, camY * 0.9f, 0);
+        midLayer.localPosition = new Vector3(0, camY * 0.8f, 0);
+        nearLayer.localPosition = new Vector3(0, camY * 0.65f, 0);
         RecycleClouds();
         UpdateSky();
 
@@ -300,7 +298,7 @@ public class HopGame : MonoBehaviour
     void Crumble(Plat p)
     {
         p.broken = true;
-        Color c = KindColor(Kind.Crumble);
+        Color c = Gfx.Hex("9AA0A6");
         fx.Burst(p.t.position, c, 12, 5f, 0.3f, 40, -18f, true);
         var t = p.t;
         Vector3 start = t.localPosition;
@@ -322,12 +320,14 @@ public class HopGame : MonoBehaviour
     void SpringBoing(Plat p)
     {
         var s = p.spring;
+        var coil = s.GetComponentInChildren<SpriteRenderer>();
+        coil.sprite = Art.Pivot("spring_out", new Vector2(0.5f, 0));
         fx.Tween(0.35f, k =>
         {
             if (!s) return;
             float e = Mathf.Sin(k * Mathf.PI * 3) * (1 - k);
-            s.localScale = new Vector3(1, 1 + e * 0.9f + 0.4f * (1 - k), 1);
-        });
+            s.localScale = new Vector3(1, 1 + e * 0.3f, 1);
+        }, () => { if (coil) coil.sprite = Art.Pivot("spring", new Vector2(0.5f, 0)); });
         fx.Shake(cam.transform, 0.12f, 0.2f);
     }
 
@@ -350,11 +350,13 @@ public class HopGame : MonoBehaviour
     {
         // 0 at start, 1 at dusk (~120 m), 2 night (~260 m), 3 deep space (~420 m)
         float h = Mathf.Max(0, maxY - 6f);
-        float t = h < 120 ? h / 120f : h < 260 ? 1 + (h - 120) / 140f : Mathf.Min(3, 2 + (h - 260) / 160f);
+        // clear day for the first ~300 points, then a quick warm dusk (short, so no muddy in-between), purple, night
+        float t = h < 90 ? 0 : h < 110 ? (h - 90) / 20f : h < 170 ? 1 + (h - 110) / 60f : Mathf.Min(3, 2 + (h - 170) / 70f);
         int i = Mathf.Min(2, Mathf.FloorToInt(t));
         float f = t - i;
-        backdrop.color = Color.Lerp(SkyTop[i], SkyTop[i + 1], f);
-        cam.backgroundColor = Color.Lerp(SkyBot[i], SkyBot[i + 1], f);
+        cam.backgroundColor = Color.Lerp(Sky[i], Sky[i + 1], f);
+        Color tint = Color.Lerp(Tint[i], Tint[i + 1], f);
+        foreach (var sr in scenery) sr.color = tint;
         float starA = Mathf.Clamp01(t - 1.4f);
         float time = Time.time;
         for (int k = 0; k < starList.Count; k++)
@@ -362,28 +364,24 @@ public class HopGame : MonoBehaviour
             float tw = 0.65f + 0.35f * Mathf.Sin(time * 2f + k * 1.7f);
             starList[k].color = new Color(1, 1, 1, starA * tw);
         }
-        // clouds are opaque (overlapping translucent circles would show seams), so they are tinted into the sky instead of faded
-        Color sky = Color.Lerp(cam.backgroundColor, backdrop.color, 0.35f);
-        Color cloudCol = Color.Lerp(Color.white, sky, 0.12f + Mathf.Clamp01(t - 1.2f) * 0.6f);
-        foreach (var sr in clouds.GetComponentsInChildren<SpriteRenderer>()) sr.color = cloudCol;
+        foreach (var sr in clouds.GetComponentsInChildren<SpriteRenderer>()) sr.color = tint;
     }
 
     void GameOver()
     {
         over = true;
+        bunny.sprite = Art.Pivot("bunny1_hurt", new Vector2(0.5f, 0));
         fx.Shake(cam.transform, 0.25f, 0.3f);
         bool record = GameHost.SubmitBest("hop", score);
         var canvas = scoreText.canvas.transform;
         var panel = new GameObject("Over", typeof(RectTransform));
         Ui.Rect(panel, canvas, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 620));
-        Ui.DropShadow(panel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 620), 0.3f);
-        Ui.Panel(panel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 620), new Color(1, 1, 1, 0.96f), 44);
-        var dark = Gfx.Hex("2b1f18");
-        Ui.Label(panel.transform, record ? "NEW BEST!" : "YOU FELL!", 70, new Vector2(0.5f, 0.5f), new Vector2(0, 210), dark).GetComponent<Shadow>().enabled = false;
-        Ui.Label(panel.transform, score.ToString(), 140, new Vector2(0.5f, 0.5f), new Vector2(0, 70), Gfx.Hex("3E9BFF")).GetComponent<Shadow>().enabled = false;
-        Ui.Label(panel.transform, "BEST " + GameHost.Best("hop"), 40, new Vector2(0.5f, 0.5f), new Vector2(0, -50), Gfx.Hex("8a7a70")).GetComponent<Shadow>().enabled = false;
-        Ui.Btn(panel.transform, "PLAY AGAIN", new Vector2(0.5f, 0.5f), new Vector2(0, -170), new Vector2(520, 110),
-            Gfx.Hex("FF8A3D"), Color.white, () => GameHost.I.Launch("hop"), 48);
+        Ui.Board(panel.transform, Vector2.zero, new Vector2(800, 620));
+        Ui.Title(panel.transform, record ? "NEW BEST!" : "YOU FELL!", 76, new Vector2(0.5f, 0.5f), new Vector2(0, 200), Ui.Cream, Ui.Ink);
+        Ui.Title(panel.transform, score.ToString(), 150, new Vector2(0.5f, 0.5f), new Vector2(0, 60), Color.white, Ui.Ink);
+        Ui.Title(panel.transform, "BEST " + GameHost.Best("hop"), 44, new Vector2(0.5f, 0.5f), new Vector2(0, -60), Ui.Cream, Ui.Ink);
+        Ui.Btn(panel.transform, "PLAY AGAIN", new Vector2(0.5f, 0.5f), new Vector2(0, -180), new Vector2(520, 116),
+            Gfx.Hex("F07B32"), Color.white, () => GameHost.I.Launch("hop"), 54);
         panel.transform.localScale = Vector3.zero;
         fx.Delay(0.35f, () => { if (panel) { panel.transform.localScale = Vector3.one; fx.Pop(panel.transform, 0.6f, 0.4f); } });
     }

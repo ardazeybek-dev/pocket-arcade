@@ -1,128 +1,149 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// Title screen. The menu is a scene, not a list: each game is a live diorama you tap.
 public class MenuScreen : MonoBehaviour
 {
+    struct Hot { public Rect r; public string id; public Transform t; }
+
     Fx fx;
-    Transform floaters;
-    readonly System.Collections.Generic.List<Vector3> floatVel = new System.Collections.Generic.List<Vector3>();
+    Camera cam;
+    readonly List<Hot> hots = new List<Hot>();
+    readonly List<(Transform t, float speed)> drifters = new List<(Transform, float)>();
+    bool leaving;
+
+    static readonly Color Ink = new Color(0.17f, 0.1f, 0.07f);
 
     void Start()
     {
         fx = GetComponent<Fx>();
-        var host = GameHost.I;
-        host.Backdrop(Gfx.Hex("FFB35C"), Gfx.Hex("E8473F"));
-
-        // drifting glossy balls behind the UI give the flat menu some depth
-        floaters = new GameObject("Floaters").transform;
-        floaters.SetParent(transform, false);
-        Color[] cols = { Gfx.Hex("FFD166"), Gfx.Hex("06D6A0"), Gfx.Hex("118AB2"), Gfx.Hex("FF7A59"), Gfx.Hex("FFFFFF") };
-        for (int i = 0; i < 14; i++)
-        {
-            float depth = Random.Range(0.35f, 1f);
-            var sr = Gfx.SR("f", floaters, Gfx.Ball(cols[i % cols.Length]), new Color(1, 1, 1, 0.35f + 0.5f * depth), -500 + (int)(depth * 100),
-                new Vector3(Random.Range(-6f, 6f), Random.Range(-10f, 10f), 0));
-            sr.transform.localScale = Vector3.one * Random.Range(0.6f, 2.2f) * depth;
-            floatVel.Add(new Vector3(Random.Range(-0.2f, 0.2f), Random.Range(0.25f, 0.8f) * depth, 0));
-        }
-
-        var canvas = Ui.MakeCanvas(transform).transform;
-        var title = Ui.Label(canvas, "POCKET\nARCADE", 150, new Vector2(0.5f, 1), new Vector2(0, -330), Color.white);
-        title.lineSpacing = 0.85f;
-        title.rectTransform.sizeDelta = new Vector2(1000, 420);
-        title.GetComponent<Shadow>().effectDistance = new Vector2(0, -10);
-        Ui.Label(canvas, "Three small games, built in Unity", 42, new Vector2(0.5f, 1), new Vector2(0, -590),
-            new Color(1, 1, 1, 0.9f), TextAnchor.MiddleCenter, 1000, false);
-
-        Card(canvas, 0, "Tower Drop", "Stack the blocks as high as you can", "tower", Gfx.Hex("FF7A59"), 170);
-        Card(canvas, 1, "Sky Hop", "Bounce up through the clouds", "hop", Gfx.Hex("3E9BFF"), -140);
-        Card(canvas, 2, "Ball Sort", "Sort the colours, one tube each", "sort", Gfx.Hex("2FB67C"), -450);
-
-        Ui.Label(canvas, "tap a game to play", 34, new Vector2(0.5f, 0), new Vector2(0, 110), new Color(1, 1, 1, 0.75f),
-            TextAnchor.MiddleCenter, 1000, false);
+        cam = GameHost.I.cam;
+        Landscape();
     }
 
-    void Card(Transform canvas, int index, string name, string desc, string id, Color accent, float y)
+    // ---------- helpers ----------
+
+    SpriteRenderer Quad(string n, Transform parent, Sprite s, Color c, int order, Vector3 pos, Vector2 size)
     {
-        var anchor = new Vector2(0.5f, 0.5f);
-        var size = new Vector2(900, 270);
-        var holder = new GameObject("Card " + id, typeof(RectTransform));
-        var rt = Ui.Rect(holder, canvas, anchor, new Vector2(0, y), size);
+        var sr = Gfx.SR(n, parent, s, c, order, pos);
+        var b = s.bounds.size;
+        sr.transform.localScale = new Vector3(size.x / b.x, size.y / b.y, 1);
+        return sr;
+    }
 
-        Ui.DropShadow(holder.transform, anchor, Vector2.zero, size, 0.28f);
-        var bg = Ui.Panel(holder.transform, anchor, Vector2.zero, size, Color.white, 40);
-        var btn = bg.gameObject.AddComponent<Button>();
-        btn.onClick.AddListener(() => GameHost.I.Launch(id));
-        var colors = btn.colors;
-        colors.pressedColor = new Color(0.9f, 0.9f, 0.9f);
-        btn.colors = colors;
+    Text WText(string s, Vector3 pos, float height, Color fill, Color edge, int order, Transform parent = null, float rot = 0)
+    {
+        var c = Ui.WorldCanvas(parent ? parent : transform, order);
+        c.transform.localPosition = pos;
+        c.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        return Ui.Title(c.transform, s, Mathf.RoundToInt(height * 100), new Vector2(0.5f, 0.5f), Vector2.zero, fill, edge);
+    }
 
-        var icon = Ui.Panel(bg.transform, new Vector2(0, 0.5f), new Vector2(150, 0), new Vector2(210, 210), accent, 34);
-        icon.raycastTarget = false;
-        BuildIcon(icon.transform, id);
-
-        var t = Ui.Label(bg.transform, name, 64, new Vector2(0, 0.5f), new Vector2(300 + 250, 40), Gfx.Hex("2b1f18"), TextAnchor.MiddleLeft, 500);
+    Text WSmall(string s, Vector3 pos, float height, Color c, int order, Transform parent = null, float rot = 0)
+    {
+        var cv = Ui.WorldCanvas(parent ? parent : transform, order);
+        cv.transform.localPosition = pos;
+        cv.transform.localRotation = Quaternion.Euler(0, 0, rot);
+        var t = Ui.Label(cv.transform, s, Mathf.RoundToInt(height * 100), new Vector2(0.5f, 0.5f), Vector2.zero, c);
         t.GetComponent<Shadow>().enabled = false;
-        var d = Ui.Label(bg.transform, desc, 34, new Vector2(0, 0.5f), new Vector2(300 + 250, -30), Gfx.Hex("7a6a60"), TextAnchor.MiddleLeft, 500, false);
-        d.GetComponent<Shadow>().enabled = false;
-        int best = GameHost.Best(id);
-        string bestText = id == "sort" ? "LEVEL " + Mathf.Max(1, PlayerPrefs.GetInt("sort_level", 1)) : (best > 0 ? "BEST " + best : "NEW");
-        var b = Ui.Label(bg.transform, bestText, 30, new Vector2(0, 0.5f), new Vector2(300 + 250, -85), accent, TextAnchor.MiddleLeft, 500);
-        b.GetComponent<Shadow>().enabled = false;
-
-        // staggered pop-in
-        rt.localScale = Vector3.zero;
-        fx.Delay(0.08f + index * 0.09f, () => { rt.localScale = Vector3.one; fx.Pop(rt, 0.5f, 0.45f); });
+        return t;
     }
 
-    static Image IconPart(Transform parent, Sprite sprite, Vector2 pos, Vector2 size, Color c, bool sliced)
+    static string BestLine(string id)
     {
-        var go = new GameObject("i", typeof(RectTransform));
-        Ui.Rect(go, parent, new Vector2(0.5f, 0.5f), pos, size);
-        var img = go.AddComponent<Image>();
-        img.sprite = sprite;
-        img.color = c;
-        img.raycastTarget = false;
-        if (sliced) img.type = Image.Type.Sliced;
-        return img;
+        if (id == "sort") return "LEVEL " + Mathf.Max(1, PlayerPrefs.GetInt("sort_level", 1));
+        int b = GameHost.Best(id);
+        return b > 0 ? "BEST " + b : "";
     }
 
-    static void BuildIcon(Transform icon, string id)
+    void Hotspot(string id, Rect r, Transform t) => hots.Add(new Hot { r = r, id = id, t = t });
+
+    Transform Group(string n)
     {
-        if (id == "tower")
-        {
-            Color[] c = { Gfx.Hex("FFE3B3"), Gfx.Hex("FFC58A"), Gfx.Hex("FFA766") };
-            for (int i = 0; i < 3; i++)
-                IconPart(icon, Gfx.Rounded(10), new Vector2((i - 1) * 6, -55 + i * 46), new Vector2(140 - i * 22, 40), c[i], true);
-        }
-        else if (id == "hop")
-        {
-            IconPart(icon, Gfx.Rounded(10), new Vector2(0, -62), new Vector2(130, 26), Gfx.Hex("8EE07A"), true);
-            IconPart(icon, Gfx.Ball(Gfx.Hex("FF8A3D")), new Vector2(0, 12), new Vector2(110, 110), Color.white, false);
-            IconPart(icon, Gfx.Circle(), new Vector2(-18, 24), new Vector2(30, 30), Color.white, false);
-            IconPart(icon, Gfx.Circle(), new Vector2(18, 24), new Vector2(30, 30), Color.white, false);
-            IconPart(icon, Gfx.Circle(), new Vector2(-15, 24), new Vector2(14, 14), Gfx.Hex("2b1f18"), false);
-            IconPart(icon, Gfx.Circle(), new Vector2(21, 24), new Vector2(14, 14), Gfx.Hex("2b1f18"), false);
-        }
-        else
-        {
-            IconPart(icon, Gfx.Tube(), new Vector2(0, 0), new Vector2(72, 176), new Color(1, 1, 1, 0.95f), false);
-            Color[] c = { Gfx.Hex("FFD166"), Gfx.Hex("EF476F"), Gfx.Hex("118AB2") };
-            for (int i = 0; i < 3; i++)
-                IconPart(icon, Gfx.Ball(c[i]), new Vector2(0, -60 + i * 46), new Vector2(50, 50), Color.white, false);
-        }
+        var g = new GameObject(n).transform;
+        g.SetParent(transform, false);
+        return g;
     }
+
+    void Sky(Color top, Color bottom)
+    {
+        cam.backgroundColor = bottom;
+        Quad("sky", transform, Gfx.Grad(top, bottom), Color.white, -1000, new Vector3(0, 0, 0), new Vector2(40, 19.4f));
+    }
+
+    // ---------- B: one continuous landscape ----------
+
+    void Landscape()
+    {
+        // Kenney meadow (sky, clouds and trees are painted into it); flat sky colour above, grass colour below
+        cam.backgroundColor = new Color32(207, 239, 252, 255);
+        float side = 2 * cam.orthographicSize * cam.aspect + 0.4f;
+        Gfx.SR("meadow", transform, Art.Pivot("backgroundColorGrass", new Vector2(0.5f, 0)), Color.white, -900, new Vector3(0, -7.4f, 0))
+            .transform.localScale = Vector3.one * side / 10.24f;
+        Quad("grass", transform, Gfx.White(), new Color32(35, 191, 118, 255), -901, new Vector3(0, -9.0f, 0), new Vector2(40, 3.4f));
+        for (int i = 0; i < 4; i++)
+        {
+            var cl = Art.Put("cloud", transform, Art.S("cloud" + new[] { 1, 2, 3, 5 }[i]), -980 + i,
+                new Vector3(-6 + i * 4.2f, 2.2f + (i % 2) * 2.6f, 0), 1.3f + 0.3f * (i % 2));
+            drifters.Add((cl.transform, 0.15f + 0.05f * i));
+        }
+        Art.Put("tree", transform, Art.Pivot("treeLong", new Vector2(0.5f, 0)), -880, new Vector3(-4.6f, -3.3f, 0), 2.6f);
+        Art.Put("tree", transform, Art.Pivot("tree", new Vector2(0.5f, 0)), -879, new Vector3(-3.7f, -3.5f, 0), 1.8f);
+        Art.Put("bush", transform, Art.Pivot("bush1", new Vector2(0.5f, 0)), -878, new Vector3(4.4f, -3.6f, 0), 0.8f);
+
+        // SKY HOP: ledges floating in the sky on the left
+        var hop = Group("hop");
+        HopProp.Make(hop, new Vector3(-2.0f, 0.4f, 0), 1.15f, 100);
+        WText("SKY HOP", new Vector3(-1.6f, 6.55f, 0), 0.95f, Color.white, Ink, 300, hop, 4);
+        WSmall(BestLine("hop"), new Vector3(-1.6f, 5.85f, 0), 0.42f, Ink, 300, hop, 4);
+        Hotspot("hop", new Rect(-5.4f, 0.0f, 5.2f, 6.8f), hop);
+
+        // TOWER DROP: on the near ridge, right side
+        var tower = Group("tower");
+        Quad("towerShadow", tower, Gfx.Glow(), new Color(0, 0, 0, 0.35f), 90, new Vector3(2.4f, -3.0f, 0), new Vector2(3.6f, 0.7f));
+        TowerProp.Make(tower, new Vector3(2.4f, -3.0f, 0), 0.95f, 100, 7);
+        WText("TOWER DROP", new Vector3(2.3f, 1.4f, 0), 0.95f, Color.white, Ink, 300, tower, -3);
+        WSmall(BestLine("tower"), new Vector3(2.3f, 0.6f, 0), 0.42f, Ink, 300, tower, -3);
+        Hotspot("tower", new Rect(0.2f, -3.2f, 5.2f, 5.2f), tower);
+
+        // BALL SORT: a picnic table in the foreground
+        var sort = Group("sort");
+        Gfx.Box("tableTop", sort, Art.Sliced("elementWood022", 22), Color.white, 150, new Vector3(0, -7.4f, 0), new Vector2(11.4f, 3.6f));
+        Gfx.Box("tableEdge", sort, Art.Sliced("elementWood015", 16), new Color(0.82f, 0.78f, 0.74f), 151, new Vector3(0, -9.25f, 0), new Vector2(11.4f, 0.8f));
+        Quad("tableShade", sort, Gfx.FadeDown(), new Color(0, 0, 0, 0.25f), 152, new Vector3(0, -6.0f, 0), new Vector2(14, 1.0f));
+        Quad("rackShadow", sort, Gfx.Glow(), new Color(0, 0, 0, 0.35f), 160, new Vector3(0, -7.85f, 0), new Vector2(5.4f, 0.8f));
+        SortProp.Make(sort, new Vector3(0, -7.75f, 0), 1.3f, 200);
+        WText("BALL SORT", new Vector3(-3.0f, -8.6f, 0), 0.8f, Gfx.Hex("FFE7B8"), Ink, 300, sort, 0);
+        WSmall(BestLine("sort"), new Vector3(3.2f, -8.6f, 0), 0.42f, Gfx.Hex("FFE7B8"), 300, sort);
+        Hotspot("sort", new Rect(-5.4f, -9.6f, 10.8f, 4.6f), sort);
+
+        WText("POCKET ARCADE", new Vector3(0, 7.9f, 0), 1.25f, Gfx.Hex("FFD84D"), Ink, 400);
+    }
+
+    // ---------- loop ----------
 
     void Update()
     {
-        if (floaters == null) return;
-        int i = 0;
-        foreach (Transform t in floaters)
+        float halfW = cam.orthographicSize * cam.aspect + 3;
+        foreach (var (t, s) in drifters)
         {
-            var p = t.localPosition + floatVel[i] * Time.deltaTime;
-            if (p.y > 12) p = new Vector3(Random.Range(-6f, 6f), -12, 0);
+            var p = t.localPosition + Vector3.right * s * Time.deltaTime;
+            if (p.x > halfW) p.x = -halfW;
             t.localPosition = p;
-            i++;
+        }
+
+        if (leaving || !Input.GetMouseButtonDown(0)) return;
+        Vector2 w = cam.ScreenToWorldPoint(Input.mousePosition);
+        foreach (var h in hots)
+        {
+            if (!h.r.Contains(w)) continue;
+            leaving = true;
+            var t = h.t;
+            var s0 = t.localScale;
+            fx.Tween(0.16f, k => { if (t) t.localScale = s0 * (1 + Mathf.Sin(k * Mathf.PI) * 0.05f); },
+                () => GameHost.I.Launch(h.id));
+            return;
         }
     }
 }

@@ -34,7 +34,7 @@ public class GameHost : MonoBehaviour
         else ShowMenu();
     }
 
-    static string Param(string key)
+    public static string Param(string key)
     {
         string url = Application.absoluteURL ?? "";
         int q = url.IndexOf('?');
@@ -99,8 +99,10 @@ public class GameHost : MonoBehaviour
 
     public void BackButton(Transform canvas)
     {
-        Ui.Btn(canvas, "MENU", new Vector2(0, 1), new Vector2(130, -95), new Vector2(190, 96),
-            new Color(1, 1, 1, 0.92f), Gfx.Hex("3a2a20"), ShowMenu, 38);
+        // a little wooden sign instead of a floating pill
+        var b = Ui.Btn(canvas, "MENU", new Vector2(0, 1), new Vector2(140, -100), new Vector2(210, 100),
+            Ui.WoodLight, Ui.Cream, ShowMenu, 44);
+        b.transform.parent.localRotation = Quaternion.Euler(0, 0, 3);
     }
 
     public static int Best(string id) => PlayerPrefs.GetInt("best_" + id, 0);

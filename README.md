@@ -4,12 +4,17 @@ Three small casual games built with Unity 6, playable in the browser (WebGL) and
 
 | Game | Genre | What's inside |
 |---|---|---|
-| **Tower Drop** | Timing / stacking | 3D lit blocks, overhang slicing with real physics debris, perfect-drop combo that widens the block |
-| **Sky Hop** | Endless jumper | Moving, crumbling and spring platforms, day → dusk → night sky, squash-and-stretch character |
+| **Tower Drop** | Timing / stacking | 3D lit wooden crates, overhang slicing with real physics debris, perfect-drop combo that widens the block |
+| **Sky Hop** | Endless jumper | Moving, crumbling and spring platforms, parallax hills, day → dusk → night sky, animated bunny |
 | **Ball Sort** | Puzzle | Seeded level generator with a built-in solver (every level is solvable), undo, level progress |
 
-All art is generated procedurally at runtime (shaded spheres, glass tubes, rounded shapes, gradients),
-so the project has no imported textures and the build stays small.
+The menu is a single scene: tap a game's diorama to play it.
+
+## Art
+
+Sprites by [Kenney](https://kenney.nl) (Jumper Pack, Background Elements, Physics Assets, UI Pack),
+released under CC0, see `KENNEY-LICENSE.txt`. Font: Lilita One (SIL Open Font License).
+Only particles and soft shadows are drawn in code.
 
 ## Run
 
@@ -35,9 +40,12 @@ A Windows build is available through `Builder.BuildWindows`.
 ```
 Assets/
   Editor/Builder.cs          scene setup + command-line builds
+  Editor/ArtImporter.cs      imports everything in Resources/Art as crisp, uncompressed sprites
+  Resources/Art/             Kenney sprites (only the ones the games use)
   Scripts/GameHost.cs        entry point, camera, menu/game switching, URL options
-  Scripts/MenuScreen.cs      game picker
-  Scripts/Common/            procedural sprites (Gfx), UI helpers (Ui), particles + tweens (Fx)
+  Scripts/MenuScreen.cs      menu scene
+  Scripts/Menu/MenuProps.cs  animated mini dioramas of each game used by the menu
+  Scripts/Common/            sprite loading (Art), effect sprites (Gfx), UI helpers (Ui), particles + tweens (Fx)
   Scripts/Games/             TowerGame, HopGame, SortGame
   WebGLTemplates/Arcade/     portrait 9:16 HTML template with loading bar
 ```

@@ -11,11 +11,9 @@ public class SortGame : MonoBehaviour
     const int Cap = 4;
     const float TubeW = 1.2f, TubeH = 4.6f;
 
-    static readonly Color[] Palette =
-    {
-        Gfx.Hex("EF476F"), Gfx.Hex("FFD166"), Gfx.Hex("118AB2"), Gfx.Hex("06D6A0"),
-        Gfx.Hex("FF8C42"), Gfx.Hex("9B5DE5"), Gfx.Hex("F5F5F5"), Gfx.Hex("6B4F3A")
-    };
+    // one Kenney alien face per colour; there are five, so a level never has more than five colours
+    static Color[] Palette => Art.AlienTint;
+    const int MaxColors = 5;
 
     Camera cam;
     Fx fx;
@@ -42,24 +40,27 @@ public class SortGame : MonoBehaviour
         cam = GameHost.I.cam;
         fx = GetComponent<Fx>();
         level = Mathf.Max(1, PlayerPrefs.GetInt("sort_level", 1));
-        colors = Mathf.Min(3 + (level - 1) / 2, 7);
+        colors = Mathf.Min(3 + (level - 1) / 2, MaxColors);
 
-        GameHost.I.Backdrop(Gfx.Hex("7A4A2C"), Gfx.Hex("2E1B10"));
-        var glow = Gfx.SR("light", transform, Gfx.Glow(256), new Color(1f, 0.85f, 0.6f, 0.22f), -500, new Vector3(0, 1.5f, 0));
-        glow.transform.localScale = Vector3.one * 7f;
+        // Kenney meadow picture along the bottom, its flat sky colour above it
+        cam.backgroundColor = new Color32(207, 239, 252, 255);
+        float w = 2 * cam.orthographicSize * cam.aspect + 0.2f;
+        Gfx.Quad("meadow", transform, Art.S("backgroundColorGrass"), Color.white, -900,
+            new Vector3(0, -cam.orthographicSize + w / 2 - 0.05f, 0), new Vector2(w, w));
+        for (int i = 0; i < 3; i++)
+            Art.Put("cloud", transform, Art.S("cloud" + (i + 1)), -890, new Vector3(-3.2f + i * 3.4f, 6.4f - (i % 2) * 1.6f, 0), 1.6f);
 
         tubes = Generate(level, colors);
         BuildViews();
 
         var canvas = Ui.MakeCanvas(transform).transform;
         GameHost.I.BackButton(canvas);
-        Ui.Label(canvas, "LEVEL " + level, 96, new Vector2(0.5f, 1), new Vector2(0, -250), Color.white);
-        movesText = Ui.Label(canvas, "0 moves", 40, new Vector2(0.5f, 1), new Vector2(0, -345), new Color(1, 1, 1, 0.75f),
-            TextAnchor.MiddleCenter, 1000, false);
-        Ui.Btn(canvas, "UNDO", new Vector2(0.5f, 0), new Vector2(-200, 170), new Vector2(330, 120),
-            new Color(1, 1, 1, 0.94f), Gfx.Hex("3a2a20"), Undo, 46);
-        Ui.Btn(canvas, "RESTART", new Vector2(0.5f, 0), new Vector2(200, 170), new Vector2(330, 120),
-            new Color(1, 1, 1, 0.94f), Gfx.Hex("3a2a20"), () => GameHost.I.Launch("sort"), 46);
+        Ui.Title(canvas, "LEVEL " + level, 110, new Vector2(0.5f, 1), new Vector2(0, -250), Ui.Cream, Ui.Ink);
+        movesText = Ui.Title(canvas, "0 moves", 48, new Vector2(0.5f, 1), new Vector2(0, -355), Color.white, Ui.Ink);
+        Ui.Btn(canvas, "UNDO", new Vector2(0.5f, 0), new Vector2(-200, 150), new Vector2(330, 120),
+            Ui.WoodLight, Ui.Cream, Undo, 52);
+        Ui.Btn(canvas, "RESTART", new Vector2(0.5f, 0), new Vector2(200, 150), new Vector2(330, 120),
+            Ui.WoodLight, Ui.Cream, () => GameHost.I.Launch("sort"), 52);
 
         if (GameHost.Demo) demoPlan = Solve(tubes, 400000);
     }
@@ -190,6 +191,10 @@ public class SortGame : MonoBehaviour
         for (int r = 0; r < rows; r++)
         {
             int count = Mathf.Min(perRow, n - idx);
+            // wooden shelf the row of tubes stands on
+            float shelfW = (count - 1) * spacing + TubeW * k + 0.9f;
+            Gfx.Box("shelf", transform, Art.Sliced("elementWood015", 16), Color.white, 5,
+                new Vector3(0, rowY[r] - TubeH / 2 * k - 0.22f, 0), new Vector2(shelfW, 0.5f));
             for (int i = 0; i < count; i++, idx++)
             {
                 float x = (i - (count - 1) / 2f) * spacing;
@@ -198,10 +203,10 @@ public class SortGame : MonoBehaviour
                 var tv = new GameObject("tube" + idx).transform;
                 tv.SetParent(transform, false);
                 tv.localPosition = p;
-                var shadow = Gfx.SR("shadow", tv, Gfx.Glow(128), new Color(0, 0, 0, 0.35f), 0, new Vector3(0, -TubeH / 2 * k, 0));
-                shadow.transform.localScale = new Vector3(1.4f * k, 0.35f * k, 1);
-                var glass = Gfx.SR("glass", tv, Gfx.Tube(), Color.white, 30, Vector3.zero);
-                glass.transform.localScale = Vector3.one * k;
+                // Kenney glass: frosted pane behind the balls, clear frame in front so they sit inside
+                var size = new Vector2(TubeW * k, TubeH * k);
+                Gfx.Box("pane", tv, Art.Sliced("elementGlass026", 16), new Color(1, 1, 1, 0.9f), 10, Vector3.zero, size);
+                Gfx.Box("frame", tv, Art.Sliced("elementGlass042", 16), Color.white, 30, Vector3.zero, size);
                 tubeViews.Add(tv);
                 balls.Add(new List<SpriteRenderer>());
             }
@@ -210,8 +215,8 @@ public class SortGame : MonoBehaviour
         for (int t = 0; t < tubes.Count; t++)
             for (int i = 0; i < tubes[t].Count; i++)
             {
-                var sr = Gfx.SR("ball", transform, Gfx.Ball(Palette[tubes[t][i]]), Color.white, 20, SlotPos(t, i));
-                sr.transform.localScale = Vector3.one * (0.98f * k / 1.28f);
+                var sr = Gfx.SR("ball", transform, Art.S(Art.Aliens[tubes[t][i]]), Color.white, 20, SlotPos(t, i));
+                sr.transform.localScale = Vector3.one * (0.9f * k / 0.7f);
                 balls[t].Add(sr);
             }
         for (int t = 0; t < tubes.Count; t++) if (tubes[t].Count == Cap && Uniform(tubes[t])) doneTubes.Add(t);
@@ -360,7 +365,7 @@ public class SortGame : MonoBehaviour
             Color c = Palette[tubes[t][0]];
             fx.Burst(LiftPos(t), c, 18, 7f, 0.28f, 60);
             var tv = tubeViews[t];
-            var cap = Gfx.Box("cap", tv, Gfx.Rounded(10), c * 0.9f, 31, new Vector3(0, TubeH / 2 * k + 0.05f, 0), new Vector2(TubeW * k * 1.05f, 0.32f * k));
+            var cap = Gfx.Box("cap", tv, Art.Sliced("elementWood014", 14), Color.white, 31, new Vector3(0, TubeH / 2 * k + 0.08f, 0), new Vector2(TubeW * k * 1.15f, 0.36f));
             fx.Pop(cap.transform, 0.2f, 0.35f);
         }
         if (Solved(tubes) && !won) Win();
@@ -400,12 +405,11 @@ public class SortGame : MonoBehaviour
         var canvas = movesText.canvas.transform;
         var panel = new GameObject("Win", typeof(RectTransform));
         Ui.Rect(panel, canvas, new Vector2(0.5f, 0.5f), new Vector2(0, -60), new Vector2(800, 520));
-        Ui.DropShadow(panel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 520), 0.3f);
-        Ui.Panel(panel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 520), new Color(1, 1, 1, 0.97f), 44);
-        Ui.Label(panel.transform, "LEVEL CLEAR!", 76, new Vector2(0.5f, 0.5f), new Vector2(0, 150), Gfx.Hex("2b1f18")).GetComponent<Shadow>().enabled = false;
-        Ui.Label(panel.transform, moves + " moves", 48, new Vector2(0.5f, 0.5f), new Vector2(0, 40), Gfx.Hex("8a7a70"), TextAnchor.MiddleCenter, 800, false).GetComponent<Shadow>().enabled = false;
+        Ui.Board(panel.transform, Vector2.zero, new Vector2(800, 520));
+        Ui.Title(panel.transform, "LEVEL CLEAR!", 82, new Vector2(0.5f, 0.5f), new Vector2(0, 140), Ui.Cream, Ui.Ink);
+        Ui.Title(panel.transform, moves + " moves", 52, new Vector2(0.5f, 0.5f), new Vector2(0, 35), Color.white, Ui.Ink);
         Ui.Btn(panel.transform, "NEXT LEVEL", new Vector2(0.5f, 0.5f), new Vector2(0, -120), new Vector2(520, 120),
-            Gfx.Hex("2FB67C"), Color.white, () => GameHost.I.Launch("sort"), 50);
+            Gfx.Hex("3BA55C"), Color.white, () => GameHost.I.Launch("sort"), 54);
         panel.transform.localScale = Vector3.zero;
         fx.Delay(0.6f, () => { if (panel) { panel.transform.localScale = Vector3.one; fx.Pop(panel.transform, 0.6f, 0.4f); } });
         if (GameHost.Demo) fx.Delay(2.6f, () => GameHost.I.Launch("sort"));

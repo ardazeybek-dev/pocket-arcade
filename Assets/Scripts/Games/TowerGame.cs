@@ -12,6 +12,9 @@ public class TowerGame : MonoBehaviour
     Fx fx;
     Light sun;
     SpriteRenderer backdrop;
+    Transform meadow;
+    Texture2D wood;
+    float climbed;
     Text scoreText, hintText, comboText, bestText;
     GameObject overPanel;
 
@@ -38,7 +41,16 @@ public class TowerGame : MonoBehaviour
         cam.orthographic = true;
         cam.orthographicSize = camSize;
         cam.transform.rotation = Quaternion.Euler(30, 45, 0);
-        backdrop = GameHost.I.Backdrop(Color.white, Color.white, 120f);
+        // flat sky plus the Kenney meadow; the meadow is parented to the camera and sinks away as the tower grows
+        cam.backgroundColor = new Color32(207, 239, 252, 255);
+        meadow = new GameObject("Meadow").transform;
+        meadow.SetParent(cam.transform, false);
+        backdrop = Gfx.SR("grass", meadow, Art.Pivot("backgroundColorGrass", new Vector2(0.5f, 0)), Color.white, -1000, Vector3.zero);
+        // clouds live in the picture's own units (it is 10.24 wide), so they scale with it
+        for (int i = 0; i < 3; i++)
+            Gfx.SR("cloud", backdrop.transform, Art.S("cloud" + (i + 1)), Color.white, -999,
+                new Vector3(-3.2f + i * 3.3f, 8.2f + (i % 2) * 1.6f, 0)).transform.localScale = Vector3.one * 0.75f;
+        wood = Art.S("elementWood017").texture;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
         RenderSettings.ambientLight = new Color(0.52f, 0.5f, 0.55f);
 
@@ -59,11 +71,11 @@ public class TowerGame : MonoBehaviour
 
         var canvas = Ui.MakeCanvas(transform).transform;
         GameHost.I.BackButton(canvas);
-        scoreText = Ui.Label(canvas, "0", 190, new Vector2(0.5f, 1), new Vector2(0, -300), Color.white);
-        bestText = Ui.Label(canvas, "BEST " + GameHost.Best("tower"), 40, new Vector2(1, 1), new Vector2(-200, -95),
-            new Color(1, 1, 1, 0.9f), TextAnchor.MiddleRight, 300);
-        comboText = Ui.Label(canvas, "", 64, new Vector2(0.5f, 1), new Vector2(0, -470), Color.white);
-        hintText = Ui.Label(canvas, "TAP TO DROP THE BLOCK", 46, new Vector2(0.5f, 0), new Vector2(0, 200), new Color(1, 1, 1, 0.95f));
+        scoreText = Ui.Title(canvas, "0", 200, new Vector2(0.5f, 1), new Vector2(0, -300), Color.white, Ui.Ink);
+        bestText = Ui.Title(canvas, "BEST " + GameHost.Best("tower"), 46, new Vector2(1, 1), new Vector2(-190, -100),
+            Ui.Cream, Ui.Ink, TextAnchor.MiddleRight, 300);
+        comboText = Ui.Title(canvas, "", 72, new Vector2(0.5f, 1), new Vector2(0, -480), Gfx.Hex("FFD84D"), Ui.Ink);
+        hintText = Ui.Title(canvas, "TAP TO DROP THE BLOCK", 50, new Vector2(0.5f, 0), new Vector2(0, 200), Color.white, Ui.Ink);
 
         ApplyColors(true);
         SpawnNext();
@@ -72,27 +84,22 @@ public class TowerGame : MonoBehaviour
         PickAim();
     }
 
+    // natural wooden crates: alternate light and dark planks so each layer reads on its own
     Color BlockColor(int i)
     {
-        float h = Mathf.Repeat(baseHue + i * 0.022f, 1f);
-        return Color.HSVToRGB(h, 0.55f, 0.96f);
+        return (i % 2 == 0) ? Color.white : new Color(0.86f, 0.8f, 0.76f);
     }
 
-    void ApplyColors(bool instant)
+    void ApplyColors(bool instant) { }
+
+    /// Keeps the meadow filling the bottom of the view whatever the zoom, sinking as the tower climbs.
+    void PlaceMeadow()
     {
-        float h = Mathf.Repeat(baseHue + score * 0.022f + 0.5f, 1f);
-        Color top = Color.HSVToRGB(Mathf.Repeat(h + 0.04f, 1), 0.28f, 0.98f);
-        Color bottom = Color.HSVToRGB(h, 0.5f, 0.62f);
-        if (instant)
-        {
-            backdrop.color = top;
-            cam.backgroundColor = bottom;
-        }
-        else
-        {
-            Color t0 = backdrop.color, b0 = cam.backgroundColor;
-            fx.Tween(0.6f, k => { if (backdrop) backdrop.color = Color.Lerp(t0, top, k); cam.backgroundColor = Color.Lerp(b0, bottom, k); });
-        }
+        if (!meadow) return;
+        float viewH = cam.orthographicSize * 2f, viewW = viewH * cam.aspect;
+        float side = Mathf.Max(viewW + 0.5f, viewH * 0.62f);
+        meadow.localPosition = new Vector3(0, -cam.orthographicSize - Mathf.Min(climbed, side * 0.9f) - 0.1f, 120f);
+        backdrop.transform.localScale = Vector3.one * side / 10.24f;
     }
 
     Transform MakeBlock(Vector3 pos, Vector3 scale, Color c)
@@ -104,6 +111,7 @@ public class TowerGame : MonoBehaviour
         go.transform.localScale = scale;
         var r = go.GetComponent<Renderer>();
         r.sharedMaterial = GameHost.I.lit;
+        r.material.mainTexture = wood;
         r.material.color = c;
         return go.transform;
     }
@@ -227,7 +235,7 @@ public class TowerGame : MonoBehaviour
 
     void Flash(Renderer r, Color c)
     {
-        fx.Tween(0.35f, k => { if (r) r.material.color = Color.Lerp(Color.white, c, k); });
+        fx.Tween(0.35f, k => { if (r) r.material.color = Color.Lerp(new Color(1f, 0.95f, 0.55f), c, k); });
         var t = r.transform;
         Vector3 s0 = t.localScale;
         fx.Tween(0.25f, k =>
@@ -241,10 +249,10 @@ public class TowerGame : MonoBehaviour
     void ShowCombo(string s)
     {
         comboText.text = s;
-        comboText.color = Color.white;
+        comboText.color = Gfx.Hex("FFD84D");
         comboText.transform.localScale = Vector3.one;
         fx.Pop(comboText.transform, 0.4f, 0.3f);
-        fx.Tween(0.9f, k => { if (comboText) comboText.color = new Color(1, 1, 1, k < 0.6f ? 1 : 1 - (k - 0.6f) / 0.4f); });
+        fx.Tween(0.9f, k => { if (comboText) comboText.color = new Color(1f, 0.85f, 0.3f, k < 0.6f ? 1 : 1 - (k - 0.6f) / 0.4f); });
     }
 
     void PlaceCamera(bool instant)
@@ -257,6 +265,8 @@ public class TowerGame : MonoBehaviour
         cam.orthographicSize = camSize;
         var look = new Vector3(0, camY - 1.2f, 0);
         cam.transform.position = look - cam.transform.forward * 50f;
+        climbed = Mathf.Lerp(climbed, over ? 0f : topY * 0.6f, k);
+        PlaceMeadow();
     }
 
     void GameOver()
@@ -266,17 +276,12 @@ public class TowerGame : MonoBehaviour
         var canvas = scoreText.canvas.transform;
         overPanel = new GameObject("Over", typeof(RectTransform));
         Ui.Rect(overPanel, canvas, new Vector2(0.5f, 0.5f), new Vector2(0, -80), new Vector2(800, 520));
-        Ui.DropShadow(overPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 520), 0.3f);
-        Ui.Panel(overPanel.transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800, 520), new Color(1, 1, 1, 0.96f), 44);
-        var dark = Gfx.Hex("2b1f18");
-        var t1 = Ui.Label(overPanel.transform, record ? "NEW BEST!" : "GAME OVER", 70, new Vector2(0.5f, 0.5f), new Vector2(0, 160), dark);
-        t1.GetComponent<Shadow>().enabled = false;
-        var t2 = Ui.Label(overPanel.transform, score + " blocks", 110, new Vector2(0.5f, 0.5f), new Vector2(0, 30), BlockColor(score) * 0.85f);
-        t2.GetComponent<Shadow>().enabled = false;
-        var t3 = Ui.Label(overPanel.transform, "BEST " + GameHost.Best("tower"), 40, new Vector2(0.5f, 0.5f), new Vector2(0, -70), Gfx.Hex("8a7a70"));
-        t3.GetComponent<Shadow>().enabled = false;
-        Ui.Btn(overPanel.transform, "PLAY AGAIN", new Vector2(0.5f, 0.5f), new Vector2(0, -170), new Vector2(520, 110),
-            Gfx.Hex("FF7A59"), Color.white, () => GameHost.I.Launch("tower"), 48);
+        Ui.Board(overPanel.transform, Vector2.zero, new Vector2(800, 540));
+        Ui.Title(overPanel.transform, record ? "NEW BEST!" : "GAME OVER", 76, new Vector2(0.5f, 0.5f), new Vector2(0, 160), Ui.Cream, Ui.Ink);
+        Ui.Title(overPanel.transform, score + " blocks", 120, new Vector2(0.5f, 0.5f), new Vector2(0, 35), Color.white, Ui.Ink);
+        Ui.Title(overPanel.transform, "BEST " + GameHost.Best("tower"), 44, new Vector2(0.5f, 0.5f), new Vector2(0, -70), Ui.Cream, Ui.Ink);
+        Ui.Btn(overPanel.transform, "PLAY AGAIN", new Vector2(0.5f, 0.5f), new Vector2(0, -175), new Vector2(520, 116),
+            Gfx.Hex("D9603B"), Color.white, () => GameHost.I.Launch("tower"), 54);
         bestText.text = "BEST " + GameHost.Best("tower");
         overPanel.transform.localScale = Vector3.zero;
         fx.Delay(0.5f, () => { if (overPanel) { overPanel.transform.localScale = Vector3.one; fx.Pop(overPanel.transform, 0.6f, 0.4f); } });
